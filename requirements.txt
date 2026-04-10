@@ -1,0 +1,21 @@
+# ─── Core Data ────────────────────────────────────────────────────────────────
+numpy>=1.24
+pandas>=2.0
+pyarrow>=14.0          # parquet read/write
+scipy>=1.11
+
+# ─── Market Data ──────────────────────────────────────────────────────────────
+yfinance>=0.2.36
+pandas_ta>=0.3.14b     # technical indicators
+fredapi>=0.5.1         # FRED macro data (optional but recommended)
+
+# ─── Deep Learning ────────────────────────────────────────────────────────────
+torch>=2.0.0           # CPU version; for GPU see: https://pytorch.org/get-started/locally/
+
+# ─── Dashboard ────────────────────────────────────────────────────────────────
+streamlit>=1.30
+plotly>=5.18
+
+# ─── Utilities ────────────────────────────────────────────────────────────────
+requests>=2.31
+tqdm>=4.66
