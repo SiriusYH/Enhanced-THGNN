@@ -6,7 +6,7 @@
 
 **Data period:** 2000--present (~25 years). Universe: all historical S&P 500 constituents.
 
-**Run order (first time):** E019 → E020 → E021 (optional) → E022 → E024B → `inference.py`
+**Run order (first time):** Data Scraper → Label Construction → Autoencoder Residuals (optional) → Feature Selection → THGNN Training → `inference.py`
 
 **Run order (weekly, after training):** `scripts/refresh_data.py` → `inference.py`
 
@@ -21,8 +21,8 @@
 pip install -r requirements.txt
 
 # 2. Run full pipeline notebooks in Jupyter (one-time, takes several hours)
-#    E019 → E020 → E021 (optional) → E022 → E024B
-#    E024B saves model weights to files/models/
+#    Data_Scraper → Label_Construction → Autoencoder_Residuals (optional) → TFT_VSN_Feature_Selection → Enhanced_THGNN
+#    Enhanced_THGNN saves model weights to files/models/
 
 # 3. Launch the dashboard
 python -m streamlit run app.py
@@ -41,7 +41,7 @@ python inference.py --horizon 10
 python -m streamlit run app.py
 ```
 
-> **No model weights yet?** Check `files/models/` — if empty, run `DIP_E024B_Simplified.ipynb` in Jupyter first.
+> **No model weights yet?** Check `files/models/` — if empty, run `Enhanced_THGNN.ipynb` in Jupyter first.
 > Missing packages? Both scripts will tell you exactly what to run.
 
 ---
@@ -49,7 +49,7 @@ python -m streamlit run app.py
 ## Pipeline Flow
 
 ```
-E019 Data Scraper          E020 Labels              E021 Autoencoder (optional)
+Data Scraper               Label Construction       Autoencoder Residuals (optional)
  - OHLCV + VWAP             - forward log returns     - Input: daily log returns
  - Technical indicators      - realised volatility     - Bottleneck: 8 latent factors
  - Fundamentals              - risk-adjusted label     - Output: residuals (actual - reconstructed)
@@ -59,7 +59,7 @@ E019 Data Scraper          E020 Labels              E021 Autoencoder (optional)
         |                         |                          |
         +-------------------------+--------- ----------------+
                                   v
-                    E022 Feature Selection
+                    Feature Selection
                      - Drop broadcast features (~31)
                      - Hard-clip + winsorize outliers
                      - Correlation pruning (|r| > 0.80)
@@ -67,7 +67,7 @@ E019 Data Scraper          E020 Labels              E021 Autoencoder (optional)
                      - Cross-sectional z-score per date
                                   |
                                   v
-                    E024B THGNN (core model)
+                    Enhanced THGNN (core model)
                      - Transformer temporal encoder (2L, 8H, d=128)
                      - AE residual concatenation
                      - 3-path heterogeneous GAT (pos/neg/self)
@@ -92,7 +92,7 @@ E019 Data Scraper          E020 Labels              E021 Autoencoder (optional)
 
 ---
 
-## Stage 1: E019 -- Data & Graph Construction
+## Stage 1: Data Scraper -- Data & Graph Construction
 
 **Universe:** All historical S&P 500 constituents (~750-850 tickers). Start 2000-01-03. Stocks kept until delisted.
 
@@ -101,8 +101,8 @@ E019 Data Scraper          E020 Labels              E021 Autoencoder (optional)
 - Technical indicators (13): MACD (3), ADX_14, RSI_14, ROC_12, BBP_20_2, ATR_14, CMF_20, OBV_slope, log_return, return_5d, psar_direction
 - Cross-sectional factors (~9): momentum_3m, momentum_12_1, vol_ratio, return_vs_market, return_vs_sector, etc.
 - Fundamentals (~15): PE, PB, ROE, margins, etc.
-- Stock-specific macro derivatives (~5): vix_beta, rate_sensitivity, credit_beta, vix_corr, momentum_x_vix_beta (computed but pruned by VSN in E022)
-- AE residual (1, from E021)
+- Stock-specific macro derivatives (~5): vix_beta, rate_sensitivity, credit_beta, vix_corr, momentum_x_vix_beta (computed but pruned in Feature Selection)
+- AE residual (1, from Autoencoder Residuals)
 
 **Horizons:** 5D and 10D only. 21D removed (weekly trading focus).
 
@@ -133,7 +133,7 @@ E019 Data Scraper          E020 Labels              E021 Autoencoder (optional)
 
 ---
 
-## Stage 2: E020 -- Label Construction
+## Stage 2: Label Construction
 
 **Label formula:**
 ```
@@ -158,7 +158,7 @@ Test dates: 2026-01-02 onward. Folds spaced ~5 years apart for regime diversity.
 
 ---
 
-## Stage 3: E021 -- Autoencoder Residuals (Optional)
+## Stage 3: Autoencoder Residuals (Optional)
 
 **Reference:** Gu, Kelly & Xiu (2021), "Autoencoder Asset Pricing Models."
 
@@ -168,7 +168,7 @@ Input = one day's log returns for all stocks. Output = residual (actual - recons
 
 ---
 
-## Stage 4: E022 -- Feature Selection
+## Stage 4: Feature Selection
 
 ### Feature Quality Controls (64 → 21 features)
 
@@ -197,7 +197,7 @@ MACD_12_26_9, MACDh_12_26_9, MACDs_12_26_9, ADX_14, RSI_14, ROC_12, BBP_20_2, AT
 
 ---
 
-## Stage 5: E024B -- THGNN Model
+## Stage 5: Enhanced THGNN Model
 
 ### Architecture (4 stages)
 
@@ -243,9 +243,9 @@ ListNet (Cao et al. 2007): `L = -sum(softmax(labels/tau) * log_softmax(scores/ta
 
 Per horizon x per fold: fresh model, Adam(lr=2e-4), ReduceLROnPlateau, early stopping on val IC (patience=10). Mini-batches of 8 dates. Weighted fold ensemble (weights proportional to val IC).
 
-### Our E024B vs Original THGNN
+### Our Enhanced THGNN vs Original THGNN
 
-| Aspect | Original (Xiang 2022) | Our E024B |
+| Aspect | Original (Xiang 2022) | Our Enhanced THGNN |
 |--------|----------------------|-----------|
 | Temporal encoder | GRU (1 layer) | Transformer (2 layers, 8 heads) |
 | Hidden dim | 128 | 128 |
@@ -384,7 +384,7 @@ python inference.py --capital 100000 --date 2026-03-09  # specific date
 
 ### Market Regime Assessment
 
-Printed before stock picks. Uses same signals and formula as E025 regime scoring (consistent between backtest and inference). Uses VIX_spot only (no VIX derivatives):
+Printed before stock picks. Uses same signals and formula as backtest regime scoring (consistent between backtest and inference). Uses VIX_spot only (no VIX derivatives):
 
 | Signal | Source | Bullish | Bearish |
 |--------|--------|---------|---------|
@@ -546,13 +546,13 @@ Content:
 
 | File | Producer | Description |
 |------|----------|-------------|
-| `data/graph/daily_correlations/*.npz` | E019 | Sparse pos/neg correlation graphs |
-| `files/labels/label_{h}d.parquet` | E020 | Risk-adjusted labels per horizon |
-| `files/labels/walkforward_splits.pkl` | E020 | 5-fold expanding window splits + test dates |
-| `files/features/ae_residuals.parquet` | E021 | AE residuals (1 per stock per day) |
-| `files/features/cleaned_features_{h}d.parquet` | E022 | Final feature matrix (VSN-pruned, z-scored) |
-| `files/models/thgnn_extra_{h}d_fold{k}.pt` | E024B | Trained model checkpoints |
-| `files/predictions/thgnn_extra_{h}d_predictions.csv` | E024B | Per-date, per-stock prediction scores |
+| `data/graph/daily_correlations/*.npz` | Data Scraper | Sparse pos/neg correlation graphs |
+| `files/labels/label_{h}d.parquet` | Label Construction | Risk-adjusted labels per horizon |
+| `files/labels/walkforward_splits.pkl` | Label Construction | 5-fold expanding window splits + test dates |
+| `files/features/ae_residuals.parquet` | Autoencoder Residuals | AE residuals (1 per stock per day) |
+| `files/features/cleaned_features_{h}d.parquet` | Feature Selection | Final feature matrix (manually pruned, z-scored) |
+| `files/models/thgnn_extra_{h}d_fold{k}.pt` | Enhanced THGNN | Trained model checkpoints |
+| `files/predictions/thgnn_extra_{h}d_predictions.csv` | Enhanced THGNN | Per-date, per-stock prediction scores |
 | `files/inference/latest_picks.csv` | inference.py | Latest portfolio recommendations (overwritten each run) |
 | `files/inference/full_rankings.csv` | inference.py | All ~400 stocks ranked (overwritten each run) |
 | `files/inference/records/YYYY-MM-DD_{h}d.md` | inference.py | Dated markdown report — regime + picks + sector exposure per run |
@@ -610,11 +610,11 @@ Setup #1 is the default. To switch: just change the sidebar controls.
 
 | Notebook | Purpose |
 |----------|---------|
-| `DIP_E019_Data_Scraper.ipynb` | Data collection + graph construction |
-| `DIP_E020_Label_Construction.ipynb` | Forward return labels + walk-forward splits |
-| `DIP_E021_Autoencoder_Residuals.ipynb` | Autoencoder for idiosyncratic residuals |
-| `DIP_E022_TFT_Feature_Selection.ipynb` | Feature cleaning, VSN pruning, z-scoring |
-| `DIP_E024B_Simplified.ipynb` | THGNN model training + prediction export |
+| `Data_Scraper.ipynb` | Data collection + graph construction |
+| `Label_Construction.ipynb` | Forward return labels + walk-forward splits |
+| `Autoencoder_Residuals.ipynb` | Autoencoder for idiosyncratic residuals |
+| `TFT_VSN_Feature_Selection.ipynb` | Feature cleaning, manual pruning + VSN diagnostic, z-scoring |
+| `Enhanced_THGNN.ipynb` | THGNN model training + prediction export |
 | `Portfolio_Backtest_v2.ipynb` | Clean backtest: all strategies, both horizons, actionable picks |
 
 ---
@@ -623,7 +623,7 @@ Setup #1 is the default. To switch: just change the sidebar controls.
 
 | Priority | Issue | Status |
 |----------|-------|--------|
-| FIXED | Broadcast features (macro, VIX, AE latents) zeroed by z-score | Dropped in E022 |
+| FIXED | Broadcast features (macro, VIX, AE latents) zeroed by z-score | Dropped in Feature Selection |
 | FIXED | VSN architecture wrong (simplified GLU) | Rewritten to match TFT paper |
 | FIXED | MSE loss wrong for ranking | Replaced with ListNet |
 | FIXED | Benchmark metrics computed on full history not test period | Trimmed in Backtest v2 |

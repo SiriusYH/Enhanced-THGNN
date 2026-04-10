@@ -4,9 +4,9 @@
 
 ```bash
 # 1. Update data (Saturday or Sunday)
-jupyter nbconvert --execute DIP_E019_DataScraping.ipynb    # Modules 2A, 2B, 3, 4, 5, 8B
-jupyter nbconvert --execute DIP_E020_Labels.ipynb
-jupyter nbconvert --execute DIP_E022_FeatureSelection.ipynb
+jupyter nbconvert --execute Data_Scraper.ipynb              # Modules 2A, 2B, 3, 4, 5, 8B
+jupyter nbconvert --execute Label_Construction.ipynb
+jupyter nbconvert --execute TFT_VSN_Feature_Selection.ipynb
 
 # 2. Run inference
 python inference.py --capital 100000
@@ -21,7 +21,7 @@ cat files/inference/latest_picks.csv
 
 ```
 WEEK 0 (prep weekend):
-  Sat/Sun     Run E019 + E020 + E022 + inference.py
+  Sat/Sun     Run Data_Scraper + Label_Construction + Feature_Selection + inference.py
               Review output: files/inference/latest_picks.csv
 
 WEEK 1 (entry):
@@ -35,7 +35,7 @@ WEEK 2 (hold):
   Mon-Fri     Hold. Do nothing.
 
 WEEK 3 (rebalance):
-  Sat/Sun     Run E019 + E020 + E022 + inference.py again
+  Sat/Sun     Run Data_Scraper + Label_Construction + Feature_Selection + inference.py again
   Monday      Compare new picks vs current holdings
               - Close positions NOT in new picks
               - Open positions that ARE new
@@ -55,7 +55,7 @@ Closing on Friday would miss this last return and mismatch the backtest.
 
 ### Step 1: Update Data
 
-Run E019 notebook. You only need these modules:
+Run Data_Scraper notebook. You only need these modules:
 - **Module 2A** -- OHLCV prices (Yahoo Finance). Gets new daily bars.
 - **Module 2B** -- Benchmark (SPY). Gets new SPY prices.
 - **Module 3** -- Technical indicators. Recomputes RSI, SMA, etc. with new data.
@@ -65,7 +65,7 @@ Run E019 notebook. You only need these modules:
 
 Skip Module 1 (universe) and Module 7 (fundamentals) -- these change quarterly.
 
-Then run E020 (labels) and E022 (feature selection).
+Then run Label_Construction and TFT_VSN_Feature_Selection.
 
 ### Step 2: Run Inference
 
@@ -246,7 +246,7 @@ When you run inference on Saturday, the model uses:
 - **Features:** Technical indicators computed from OHLCV up to **Friday close**
 - **Momentum:** 5d/10d/21d cumulative returns up to **Friday close**
 - **Correlation graphs:** Nearest available pre-computed graph (up to **Friday**)
-- **AE residuals:** Autoencoder mean-reversion signal (from E021, updated periodically)
+- **AE residuals:** Autoencoder mean-reversion signal (from Autoencoder_Residuals, updated periodically)
 
 The model does NOT see Monday's data. This is slightly more conservative than the backtest (which used same-day features), but the difference is negligible.
 
@@ -256,10 +256,10 @@ The model does NOT see Monday's data. This is slightly more conservative than th
 
 **No.** inference.py loads saved weights from `files/models/thgnn_extra_*d_fold*.pt`.
 
-Retrain (E024B) only when:
+Retrain (Enhanced_THGNN) only when:
 - You have 3+ months of new data since last training
 - Model performance degrades noticeably (IC drops below 0.03)
-- You change the feature set (E022)
+- You change the feature set (TFT_VSN_Feature_Selection)
 
 ---
 
@@ -362,14 +362,14 @@ lean harder into the top picks.
 ## Troubleshooting
 
 **"No model weights found"**
-- Run E024B first, or check that `files/models/thgnn_extra_5d_fold0.pt` exists.
+- Run Enhanced_THGNN.ipynb first, or check that `files/models/thgnn_extra_5d_fold0.pt` exists.
 
 **"Could not build batch for this date"**
-- Features don't exist for the requested date. Run E019 + E022 first.
+- Features don't exist for the requested date. Run Data_Scraper + TFT_VSN_Feature_Selection first.
 
 **Stale predictions**
 - Check `files/inference/latest_picks.csv` timestamp.
-- Re-run E019 to scrape latest data, then re-run inference.py.
+- Re-run Data_Scraper to scrape latest data, then re-run inference.py.
 
 **Want to verify backtest picks?**
 - Run Portfolio_Backtest_v2.ipynb -- Section B shows which strategies were tested.
